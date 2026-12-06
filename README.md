@@ -36,9 +36,13 @@ a duplicate scan from one scanner cannot hide a lost scan from the other.
 
 ### Run the self-check
 
-In PowerShell, run `./scripts/demo.ps1` from the repo root. It runs both
-modes and checks the exit codes and scan totals. A failing baseline is expected;
-the script fails only if one of the results differs from what the demo expects.
+From the repo root, run the command for your shell:
+
+- macOS, Linux, or Git Bash: `sh scripts/demo.sh`
+- PowerShell: `./scripts/demo.ps1`
+
+Both scripts check the exit codes and scan totals. An intentional baseline
+failure is followed by a passing fixed replay and a **Demo verified** message.
 
 To regenerate the README animation, run `python scripts/render_demo.py` with
 Pillow installed. Use `--font <path>` if needed. The renderer captures both
