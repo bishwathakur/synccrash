@@ -83,10 +83,26 @@ enum Event {
     Reboot(u64),
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Mode {
+    Fixed,
+    Buggy,
+}
+
+impl Mode {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Fixed => "fixed",
+            Self::Buggy => "buggy",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Report {
     pub seed: u64,
     pub scenario: Scenario,
+    pub mode: Mode,
     pub effects: [usize; SCANNERS],
     pub acknowledged: [bool; SCANNERS],
     pub trace: Vec<String>,
@@ -105,9 +121,10 @@ impl fmt::Display for Report {
         }
         writeln!(
             f,
-            "seed={} scenario={} {}",
+            "seed={} scenario={} mode={} {}",
             self.seed,
             self.scenario.name(),
+            self.mode.name(),
             if self.passed() { "PASS" } else { "FAIL" }
         )?;
         writeln!(
@@ -121,19 +138,42 @@ impl fmt::Display for Report {
 }
 
 /// A journal entry is the inventory effect. The journal survives the modeled reboot.
-#[derive(Default)]
 struct Server {
+    mode: Mode,
     journal: Vec<usize>,
+    // One scan per scanner in v0.1. The scanner slot is the stable operation ID.
+    seen: [bool; SCANNERS],
 }
 impl Server {
     fn apply(&mut self, scanner: usize) -> bool {
+        if self.mode == Mode::Fixed && self.seen[scanner] {
+            return false;
+        }
+        // One modeled atomic transition: the journal entry is the effect,
+        // not a second write that could be lost between dedup and inventory.
         self.journal.push(scanner);
+        self.seen[scanner] = true;
         true
     }
-    fn reboot(&mut self) {}
+
+    fn reboot(&mut self) {
+        self.seen = [false; SCANNERS];
+        for &scanner in &self.journal {
+            self.seen[scanner] = true;
+        }
+    }
 }
 
 pub fn simulate(seed: u64, scenario: Scenario, capture_trace: bool) -> Report {
+    simulate_with_mode(seed, scenario, Mode::Fixed, capture_trace)
+}
+
+pub fn simulate_with_mode(
+    seed: u64,
+    scenario: Scenario,
+    mode: Mode,
+    capture_trace: bool,
+) -> Report {
     let mut rng = SplitMix64(seed);
     let kinds = [
         Fault::None,
@@ -158,7 +198,11 @@ pub fn simulate(seed: u64, scenario: Scenario, capture_trace: bool) -> Report {
         queue: BinaryHeap::new(),
         seq: 0,
         down_until: None,
-        server: Server::default(),
+        server: Server {
+            mode,
+            journal: Vec::new(),
+            seen: [false; SCANNERS],
+        },
         acknowledged: [false; SCANNERS],
         trace: capture_trace.then(Vec::new),
     };
@@ -182,6 +226,7 @@ pub fn simulate(seed: u64, scenario: Scenario, capture_trace: bool) -> Report {
     Report {
         seed,
         scenario,
+        mode,
         effects,
         acknowledged: sim.acknowledged,
         trace: sim.trace.unwrap_or_default(),

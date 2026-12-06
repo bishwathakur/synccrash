@@ -1,8 +1,8 @@
 use std::{process::ExitCode, time::Instant};
-use synccrash::{Scenario, simulate};
+use synccrash::{Mode, Scenario, simulate_with_mode};
 
 const HELP: &str = "SyncCrash: replay offline inventory sync failures\n\
-Usage:\n  synccrash replay <seed> <scenario>\n  synccrash sweep <start-seed> <count> <scenario>\n\
+Usage:\n  synccrash replay <seed> <scenario> [--buggy]\n  synccrash sweep <start-seed> <count> <scenario> [--buggy]\n\
 Scenarios: clean, lost-ack, duplicate, delay, restart, mixed\n\
 Exit codes: 0 passed, 1 invariant failed, 2 invalid input";
 
@@ -25,13 +25,17 @@ fn number(value: &str, field: &str) -> Result<u64, String> {
 }
 
 fn run(args: &[&str]) -> Result<bool, String> {
+    let (args, mode, suffix) = match args.strip_suffix(&["--buggy"]) {
+        Some(rest @ ["replay" | "sweep", ..]) => (rest, Mode::Buggy, " --buggy"),
+        _ => (args, Mode::Fixed, ""),
+    };
     match *args {
         [] | ["-h"] | ["--help"] | ["help"] => {
             println!("{HELP}");
             Ok(true)
         }
         ["replay", seed, case] => {
-            let report = simulate(number(seed, "seed")?, case.parse()?, true);
+            let report = simulate_with_mode(number(seed, "seed")?, case.parse()?, mode, true);
             print!("{report}");
             Ok(report.passed())
         }
@@ -47,9 +51,9 @@ fn run(args: &[&str]) -> Result<bool, String> {
                 .ok_or("seed range overflows u64")?;
             let timer = Instant::now();
             for seed in start..=last {
-                if !simulate(seed, scenario, false).passed() {
-                    print!("{}", simulate(seed, scenario, true));
-                    println!("Reproduce: synccrash replay {seed} {case}");
+                if !simulate_with_mode(seed, scenario, mode, false).passed() {
+                    print!("{}", simulate_with_mode(seed, scenario, mode, true));
+                    println!("Reproduce: synccrash replay {seed} {case}{suffix}");
                     return Ok(false);
                 }
             }
