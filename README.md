@@ -10,6 +10,8 @@ SyncCrash runs that failure against a Rust model of two scanners and one
 server, with virtual time and repeatable network faults. It needs no actual
 network, credentials, database, or third-party crates.
 
+![SyncCrash terminal replay. The lost-ack scenario counts 3 scans in buggy mode and 2 after the fix.](docs/demo.gif)
+
 ## Run the demo
 
 Rust 1.85+ with Cargo, then run these commands from the repository root.
@@ -31,6 +33,16 @@ expected=2 actual=2 effects=[1, 1] acknowledged=[true, true]
 The full trace shows every send, retry, dropped acknowledgement, and server
 decision. Each run checks the effect per scanner as well as final acknowledgement:
 a duplicate scan from one scanner cannot hide a lost scan from the other.
+
+### Run the self-check
+
+In PowerShell, run `./scripts/demo.ps1` from the repo root. It runs both
+modes and checks the exit codes and scan totals. A failing baseline is expected;
+the script fails only if one of the results differs from what the demo expects.
+
+To regenerate the README animation, run `python scripts/render_demo.py` with
+Pillow installed. Use `--font <path>` if needed. The renderer captures both
+runs from the Rust CLI; the GIF is not hand-entered.
 
 ## Try other failures
 
